@@ -1,0 +1,29 @@
+# RBS signatures for `client.vault` and `client.exit` (read-only).
+module K9o
+  # `data` holds custody_mode, active_key_id, active_since, last_key_rotation, ledger_event_count, attestation, byok_ref,
+  # hyok_ref and last_completed_job (nil when absent).
+  class VaultView
+    def initialize: (untyped config) -> void
+    attr_reader wrapped_keys: WrappedKeys
+    def status: () -> Envelope
+    # data is { "keys" => [...] }; a missing list reads as [].
+    def ledger_signing_keys: () -> Envelope
+  end
+
+  class ExitAttestations
+    def initialize: (untyped config) -> void
+    # data is an Array of ledger events.
+    def list: () -> Envelope
+    def get: (String attestation_id) -> Envelope
+  end
+
+  class Exit
+    attr_reader attestations: ExitAttestations
+    def initialize: (untyped config) -> void
+  end
+
+  class K9oClient
+    attr_reader vault: VaultView
+    attr_reader exit: Exit
+  end
+end

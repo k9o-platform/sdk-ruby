@@ -1,0 +1,66 @@
+module K9o
+  # What every call returns: `data` is the answer, `meta` the request's cursor, warnings, cost and timing.
+  class Envelope
+    attr_reader data: untyped
+    attr_reader meta: Meta
+
+    def initialize: (data: untyped, meta: Meta) -> void
+    def self.from_wire: (Hash[String, untyped] wire) -> Envelope
+  end
+
+  class Meta
+    attr_reader cursor: MetaCursor?
+    attr_reader subscription: MetaSubscription?
+    attr_reader idempotency: MetaIdempotency?
+    attr_reader warnings: Array[MetaWarning]
+    attr_reader cost: Hash[String, untyped]
+    attr_reader timing: MetaTiming?
+    attr_reader context: MetaContext?
+    attr_reader approval: Hash[String, untyped]?
+    attr_reader limit: Integer?
+    attr_reader truncated: bool?
+    attr_reader truncated_by: String?
+
+    def initialize: (?cursor: MetaCursor?, ?subscription: MetaSubscription?, ?idempotency: MetaIdempotency?, ?warnings: Array[MetaWarning], ?cost: Hash[String, untyped], ?timing: MetaTiming?, ?context: MetaContext?, ?approval: Hash[String, untyped]?, ?limit: Integer?, ?truncated: bool?, ?truncated_by: String?) -> void
+    def self.from_wire: (Hash[String, untyped] wire) -> Meta
+  end
+
+  class MetaCursor
+    attr_reader next: String?
+    attr_reader total_count: Integer?
+
+    def initialize: (next_: String?, total_count: Integer?) -> void
+  end
+
+  class MetaSubscription < Struct[untyped]
+    attr_accessor is_initial: bool
+
+    def initialize: (?is_initial: bool) -> void
+  end
+
+  class MetaIdempotency < Struct[untyped]
+    attr_accessor replayed: bool
+
+    def initialize: (?replayed: bool) -> void
+  end
+
+  class MetaWarning < Struct[untyped]
+    attr_accessor code: String
+    attr_accessor message: String
+
+    def initialize: (?code: String, ?message: String) -> void
+  end
+
+  class MetaTiming < Struct[untyped]
+    attr_accessor total_ms: Integer
+
+    def initialize: (?total_ms: Integer) -> void
+  end
+
+  class MetaContext < Struct[untyped]
+    attr_accessor request_id: String
+    attr_accessor project_id: String?
+
+    def initialize: (?request_id: String, ?project_id: String?) -> void
+  end
+end

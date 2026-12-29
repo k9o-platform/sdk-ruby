@@ -1,0 +1,198 @@
+# RBS signatures for the migration control-plane type model (documented +
+# statically-checkable hash pass-through). These describe
+# the FIXED control-plane Operation union + its sub-shapes so steep/typeprof
+# can check migration authoring. The runtime carries plain Hashes; the wire
+# JSON matches the TypeScript SDK's (snake_case keys, `searchable`
+# NESTED inside the `encrypted` object form).
+#
+# Closed-union note: RBS cannot express "exactly one key set", so the Operation
+# variants are typed as distinct single-key hash shapes and the closed-union
+# property is enforced at the wire and by server validation.
+
+module K9o
+  # The `encrypted` union: the bare `true` shorthand, or the object form with a
+  # NESTED `searchable` flag.
+  type column_encryption = { store: ("inline" | "vault"), ?searchable: bool }
+  type encrypted = (true | column_encryption)
+
+  type fk_action = ("CASCADE" | "RESTRICT" | "SET NULL" | "NO ACTION")
+
+  type column_dependency = { field: String, target_column: String }
+
+  type column_references = {
+    collection: String,
+    on: String,
+    ?on_delete: fk_action,
+    ?on_update: fk_action,
+    ?depends_on: column_dependency,
+  }
+
+  type column_audit = { ?mode: ("cleartext" | "hash" | "redact" | "ignore"), ?subject: String }
+
+  # `type` stays a String (parser-owned vocabulary; not an enum).
+  type column_spec = {
+    name: String,
+    type: String,
+    ?primary_key: bool,
+    ?not_null: bool,
+    ?unique: bool,
+    ?default: String,
+    ?references: column_references,
+    ?encrypted: encrypted,
+    ?blind_indexed: bool,
+    ?audit: column_audit,
+  }
+
+  type index_spec = {
+    ?name: String,
+    columns: Array[String],
+    ?unique: bool,
+  }
+
+  # KEY-TAGGED Operation union (there is no alter_column or rename_table). Each variant is a
+  # single-key hash.
+  type create_table_op = { create_table: { name: String, columns: Array[column_spec], ?indexes: Array[index_spec] } }
+  type drop_table_op   = { drop_table: String }
+  type add_column_op   = { add_column: { table: String, column: column_spec } }
+  type drop_column_op  = { drop_column: { table: String, column: String } }
+  type alter_table_op  = { alter_table: { name: String, ?add_columns: Array[column_spec], ?drop_columns: Array[String] } }
+  type create_index_op = { create_index: { table: String, index: index_spec } }
+  type drop_index_op   = { drop_index: { name: String } }
+
+  type rename_column_op      = { rename_column: { table: String, from: String, to: String } }
+  type add_reference_op      = { add_reference: { table: String, column: String, references: column_references, ?not_valid: bool } }
+  type validate_reference_op = { validate_reference: { table: String, column: String } }
+  type drop_reference_op     = { drop_reference: { table: String, column: String } }
+  type policy_action         = ("select" | "insert" | "update" | "delete")
+  type drop_policy_op        = { drop_policy: { table: String, ?actions: Array[policy_action] } }
+
+  type operation = (create_table_op | drop_table_op | add_column_op | drop_column_op | alter_table_op | create_index_op | drop_index_op | rename_column_op | add_reference_op | validate_reference_op | drop_reference_op | drop_policy_op)
+
+  type action_rule = { ?rule: untyped }
+
+  type relationship_spec = {
+    collection: String,
+    on: String,
+    as: String,
+    ?type: ("inner" | "left"),
+  }
+
+  # The `class` key: "per-subject" | "residency-flexible" | "shared".
+  type collection_residency = {
+    ?class: ("per-subject" | "residency-flexible" | "shared"),
+    ?owner_column: String,
+    ?distribution: ("global" | "region-scoped"),
+    ?cross_border_basis: String,
+  }
+
+  type collection_display = { label: String, ?sublabel: String }
+
+  type collection_audit = { ?values: bool }
+
+  type end_user_grant = ({ rule: untyped } | { allow: true })
+
+  type end_users_policy = { actions: { ?insert: end_user_grant, ?update: end_user_grant, ?delete: end_user_grant, ?restore: end_user_grant } }
+
+  # `end_user_access`: a nil value (JSON null) removes the setting; no key leaves it unchanged.
+  type end_user_access = ("own" | "read")?
+
+  type collection_policy = {
+    ?references: Array[relationship_spec],
+    ?actions: { ?select: action_rule, ?insert: action_rule, ?update: action_rule, ?delete: action_rule },
+    ?residency: collection_residency,
+    ?display: collection_display,
+    ?gate_scope: ("none" | "owner"),
+    ?audit: collection_audit,
+    ?end_user_access: end_user_access,
+    ?end_users: end_users_policy,
+  }
+
+  type storage_bucket_policy = {
+    ?public: bool,
+    ?actions: { ?read: action_rule, ?upload: action_rule, ?delete: action_rule, ?list: action_rule },
+  }
+
+  type migration_policy = {
+    ?collections: Hash[String, collection_policy],
+    ?buckets: Hash[String, storage_bucket_policy],
+  }
+
+  type migration = {
+    version: Integer,
+    slug: String,
+    up: Array[operation],
+    down: Array[operation],
+    ?policy: migration_policy,
+  }
+
+  type applied_migration = {
+    version: Integer,
+    slug: String,
+    checksum: String,
+    applied_at: String,
+  }
+
+  type pending_migration = {
+    id: String,
+    version: Integer,
+    slug: String,
+    checksum: String,
+    status: String,
+    affected_collections: Array[String],
+    approval_id: String?,
+    queued_at: String,
+    queued_by: String,
+    decided_at: String?,
+    decided_by: String?,
+    decision_reason: String?,
+  }
+
+  class Migrations
+    @config: untyped
+    def initialize: (untyped config) -> void
+    def apply: (Array[migration] migrations) -> untyped
+    def list: () -> untyped
+    def get: (untyped version) -> untyped
+    def queue: (Array[migration] migrations) -> untyped
+    def list_pending: () -> untyped
+    def apply_pending: (String pending_id) -> untyped
+    def reject_pending: (String pending_id, ?reason: String?) -> untyped
+    def delete_pending: (String pending_id) -> untyped
+
+    private
+    def require_project_slug: () -> String
+    def enc: (untyped s) -> String
+
+    # Typed keyword-arg constructors for the control-plane Operation union.
+    module Build
+      UNSET: Object
+
+      def self?.column: (name: String, type: String, ?primary_key: bool?, ?not_null: bool?, ?unique: bool?, ?default: String?, ?references: column_references?, ?encrypted: encrypted?, ?blind_indexed: bool?, ?audit: column_audit?) -> column_spec
+      def self?.column_audit: (?mode: ("cleartext" | "hash" | "redact" | "ignore")?, ?subject: String?) -> column_audit
+      def self?.column_encryption: (store: ("inline" | "vault"), ?searchable: bool?) -> column_encryption
+      def self?.references: (collection: String, on: String, ?on_delete: fk_action?, ?on_update: fk_action?, ?depends_on: column_dependency?) -> column_references
+      def self?.depends_on: (field: String, target_column: String) -> column_dependency
+      def self?.index: (columns: Array[String], ?name: String?, ?unique: bool?) -> index_spec
+      def self?.create_table: (name: String, columns: Array[column_spec], ?indexes: Array[index_spec]?) -> create_table_op
+      def self?.drop_table: (String name) -> drop_table_op
+      def self?.add_column: (table: String, column: column_spec) -> add_column_op
+      def self?.drop_column: (table: String, column: String) -> drop_column_op
+      def self?.alter_table: (name: String, ?add_columns: Array[column_spec]?, ?drop_columns: Array[String]?) -> alter_table_op
+      def self?.create_index: (table: String, index: index_spec) -> create_index_op
+      def self?.drop_index: (name: String) -> drop_index_op
+      def self?.rename_column: (table: String, from: String, to: String) -> rename_column_op
+      def self?.add_reference: (table: String, column: String, references: column_references, ?not_valid: bool?) -> add_reference_op
+      def self?.validate_reference: (table: String, column: String) -> validate_reference_op
+      def self?.drop_reference: (table: String, column: String) -> drop_reference_op
+      def self?.drop_policy: (table: String, ?actions: Array[policy_action]?) -> drop_policy_op
+      def self?.collection_policy: (?references: Array[relationship_spec]?, ?actions: untyped, ?residency: collection_residency?, ?display: collection_display?, ?gate_scope: ("none" | "owner")?, ?audit: collection_audit?, ?end_user_access: end_user_access, ?end_users: end_users_policy?) -> collection_policy
+      def self?.residency: (?residency_class: ("per-subject" | "residency-flexible" | "shared")?, ?owner_column: String?, ?distribution: ("global" | "region-scoped")?, ?cross_border_basis: String?) -> collection_residency
+      def self?.display: (label: String, ?sublabel: String?) -> collection_display
+      def self?.collection_audit: (?values: bool?) -> collection_audit
+      def self?.end_users: (?insert: end_user_grant?, ?update: end_user_grant?, ?delete: end_user_grant?, ?restore: end_user_grant?) -> end_users_policy
+      def self?.end_user_rule: (untyped rule) -> { rule: untyped }
+      def self?.end_user_allow: () -> { allow: true }
+      def self?.migration: (version: Integer, slug: String, up: Array[operation], down: Array[operation], ?policy: migration_policy?) -> migration
+    end
+  end
+end

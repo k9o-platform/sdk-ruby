@@ -1,0 +1,107 @@
+# RBS signatures for `client.vault.wrapped_keys` (the wrapped-keys download).
+module K9o
+  module WrappedKeysFormat
+    FORMAT: String
+    VERSION: Integer
+    MAX_LINE_BYTES: Integer
+    KNOWN_END_REASONS: Array[String]
+  end
+
+  # state is "complete", "incomplete" or "invalid"; reason is nil for a complete file.
+  class WrappedKeysFileCheck < Struct[untyped]
+    attr_accessor state: String
+    attr_accessor reason: String?
+    attr_accessor message: String
+    attr_accessor download_id: String?
+    attr_accessor item_count: Integer
+    attr_accessor no_keys: bool
+    attr_accessor computed_sha256: String?
+    attr_accessor stated_sha256: String?
+    def initialize: (state: String, reason: String?, message: String, download_id: String?, item_count: Integer, no_keys: bool, computed_sha256: String?, stated_sha256: String?) -> void
+    def complete?: () -> bool
+  end
+
+  class WrappedKeysFileChecker
+    NEWLINE: String
+    def initialize: () -> void
+    def update: (String chunk) -> self
+    def finish: () -> WrappedKeysFileCheck
+  end
+
+  class WrappedKeysLedger < Struct[untyped]
+    attr_accessor started: Hash[String, untyped]?
+    attr_accessor generated: Hash[String, untyped]?
+    def initialize: (started: Hash[String, untyped]?, generated: Hash[String, untyped]?) -> void
+  end
+
+  class WrappedKeysPlanned < Struct[untyped]
+    attr_accessor items: Hash[String, Integer]
+    attr_accessor excluded_for_erasure: Integer?
+    attr_accessor excluded_telemetry_day_keys: Integer?
+    attr_accessor excluded_platform_key: Integer?
+    attr_accessor excluded_protected_values: Integer?
+    attr_accessor excluded_bus_seeds: Integer?
+    def initialize: (items: Hash[String, Integer], excluded_for_erasure: Integer?, excluded_telemetry_day_keys: Integer?, excluded_platform_key: Integer?, excluded_protected_values: Integer?, excluded_bus_seeds: Integer?) -> void
+  end
+
+  class WrappedKeysDownloadStatus < Struct[untyped]
+    attr_accessor download_id: String?
+    attr_accessor state: String?
+    attr_accessor requested_by: String?
+    attr_accessor started_at: String?
+    attr_accessor generated_at: String?
+    attr_accessor ended_at: String?
+    attr_accessor ended_reason: String?
+    attr_accessor bytes_delivered: Integer?
+    attr_accessor staged_rows_deleted_at: String?
+    attr_accessor gateway_report: String?
+    attr_accessor planned: WrappedKeysPlanned?
+    attr_accessor final: untyped
+    attr_accessor sha256: String?
+    attr_accessor ledger: WrappedKeysLedger?
+    def initialize: (?download_id: String?, ?state: String?, ?requested_by: String?, ?started_at: String?, ?generated_at: String?, ?ended_at: String?, ?ended_reason: String?, ?bytes_delivered: Integer?, ?staged_rows_deleted_at: String?, ?gateway_report: String?, ?planned: WrappedKeysPlanned?, ?final: untyped, ?sha256: String?, ?ledger: WrappedKeysLedger?) -> void
+  end
+
+  # result is "matches_audit_record", "differs_from_audit_record", "not_generated_yet", "download_ended_early" or
+  # "file_not_complete".
+  class WrappedKeysCompare < Struct[untyped]
+    attr_accessor result: String
+    attr_accessor message: String
+    attr_accessor gateway_report: String?
+    def initialize: (result: String, message: String, ?gateway_report: String?) -> void
+  end
+
+  # A one-pass stream of the file's chunks (binary Strings).
+  class WrappedKeysBody
+    include Enumerable[String]
+    def initialize: (untyped queue, Thread thread) -> void
+    def each: () { (String) -> void } -> void
+            | () -> Enumerator[String, void]
+    def close: () -> self
+  end
+
+  class WrappedKeysDownload
+    attr_reader download_id: String?
+    attr_reader body: WrappedKeysBody
+    def initialize: (String? download_id, WrappedKeysBody body) -> void
+  end
+
+  class WrappedKeys
+    HANDOFF_HEADER: String
+    HANDOFF_FORMAT: Regexp
+    ID_FORMAT: Regexp
+    READ_CHUNK: Integer
+    def initialize: (untyped config) -> void
+    def download: (?step_up: untyped, ?step_up_handoff: String?) -> WrappedKeysDownload
+    def status: (String download_id) -> Envelope
+    def check: (String | IO | WrappedKeysDownload | Enumerable[String] source) -> WrappedKeysFileCheck
+    def compare: (WrappedKeysFileCheck check, WrappedKeysDownloadStatus status) -> WrappedKeysCompare
+    def self.check: (String | IO | WrappedKeysDownload | Enumerable[String] source) -> WrappedKeysFileCheck
+    GATEWAY_REPORT_TEXT: Hash[String, String]
+    def self.gateway_report_text: (WrappedKeysDownloadStatus status) -> String?
+    def self.compare: (WrappedKeysFileCheck check, WrappedKeysDownloadStatus status) -> WrappedKeysCompare
+    def self.status_from_wire: (untyped data) -> untyped
+    def self.planned_from_wire: (Hash[String, untyped] planned) -> WrappedKeysPlanned
+    def self.ledger_event: (untyped event) -> Hash[String, untyped]?
+  end
+end

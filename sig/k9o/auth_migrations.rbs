@@ -1,0 +1,43 @@
+# RBS signatures for `client.auth_migrations` and `client.extensions`.
+
+module K9o
+  class AuthMigrations
+    PASSWORD_HANDLING: Array[String]
+    MAX_USERS_PER_CALL: Integer
+    MAX_UPLOAD_BYTES: Integer
+
+    def initialize: (untyped config) -> void
+    def create: (password_handling: (String | Symbol), credential_role: String, ?hash_expires_in_days: Integer?, ?rollback_retention_days: Integer?) -> Envelope
+    def get: (String run_id) -> Envelope
+    # `users`: 1 to 1000 of { source_id:, email: } (snake_case or camelCase, symbol or string keys).
+    def create_users: (String run_id, Array[Hash[(String | Symbol), String]] users) -> Envelope
+    # `params`: { signer_key_ref:, salt_separator:, rounds:, mem_cost: }. Secret: never in an error or URL.
+    def set_hash_parameters: (String run_id, Hash[(String | Symbol), untyped] params) -> Envelope
+    # `file` is a String or an IO; `filename:` must end in .csv or .json (only export.csv / export.json is sent).
+    # `step_up` is called with (challenge, "POST", url) and returns { method:, proof: }.
+    def upload_secrets: (String run_id, (String | IO) file, filename: String, ?step_up: (^(Keys::StepUpChallenge, String, String) -> Hash[Symbol, untyped])?) -> Envelope
+    def rollback: (String run_id, ?step_up: (^(Keys::StepUpChallenge, String, String) -> Hash[Symbol, untyped])?) -> Envelope
+    def finalize: (String run_id) -> Envelope
+    def end_run: (String run_id) -> Envelope
+  end
+
+  class Extensions
+    attr_reader install_config: InstallConfig
+    attr_reader erasure: ExtensionErasure
+    def initialize: (untyped config) -> void
+    def read_config: (String slug) -> Envelope
+  end
+
+  class InstallConfig
+    def initialize: (untyped config) -> void
+    def list: (String slug) -> Envelope
+    def set: (String slug, expected_revision: Integer, values: Hash[(String | Symbol), untyped]) -> Envelope
+    def get: (String slug, String key) -> Envelope
+    def set_key: (String slug, String key, expected_revision: Integer, value: untyped) -> Envelope
+  end
+
+  class ExtensionErasure
+    def initialize: (untyped config) -> void
+    def matches: (String slug, String delivery_id) -> Envelope
+  end
+end
